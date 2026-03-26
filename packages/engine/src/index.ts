@@ -4,3 +4,7 @@ export * from './deck.js';
 export * from './hand-evaluator.js';
 export * from './games/poker.js';
 export * from './games/blackjack.js';
+export * from './games/roulette.js';
+export * from './games/slots.js';
+export * from './games/craps.js';
+export * from './games/baccarat.js';

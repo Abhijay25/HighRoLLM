@@ -2,6 +2,7 @@
   import { casinoStore } from '$lib/stores/casino.svelte.js';
   import { userStore } from '$lib/stores/user.svelte.js';
   import { goto } from '$app/navigation';
+  import SettingsModal from './SettingsModal.svelte';
 
   const GAME_ICONS: Record<string, string> = {
     poker: '🃏',
@@ -13,6 +14,7 @@
   };
 
   let expandedRooms = $state<Set<string>>(new Set());
+  let settingsOpen = $state(false);
 
   function toggleRoom(id: string) {
     const next = new Set(expandedRooms);
@@ -93,9 +95,12 @@
       </button>
     </div>
     <button
+      onclick={() => (settingsOpen = true)}
       class="w-full text-xs text-text-secondary hover:text-text-primary transition-colors text-left"
     >
       ⚙ Settings
     </button>
   </div>
 </div>
+
+<SettingsModal open={settingsOpen} onClose={() => (settingsOpen = false)} />

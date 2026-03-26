@@ -64,6 +64,20 @@ export const appRouter = router({
     chipsToCash: publicProcedure
       .input(z.object({ playerId: z.string(), amount: z.number().positive() }))
       .mutation(({ input }) => casino.chipsToCash(input.playerId, input.amount)),
+
+    createPlayer: publicProcedure
+      .input(z.object({ id: z.string(), name: z.string().min(1).max(40), isBot: z.boolean().default(false) }))
+      .mutation(async ({ input }) => {
+        const { players } = await import('../../../../drizzle/schema.js');
+        await db.insert(players).values({
+          id: input.id,
+          name: input.name,
+          isBot: input.isBot,
+          cash: 10000,
+          chips: 0,
+        }).onConflictDoNothing();
+        return { ok: true };
+      }),
   },
 });
 

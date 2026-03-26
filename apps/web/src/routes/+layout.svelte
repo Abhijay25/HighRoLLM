@@ -3,6 +3,7 @@
   import Sidebar from '$lib/components/layout/Sidebar.svelte';
   import ChatLog from '$lib/components/layout/ChatLog.svelte';
   import InfoPanel from '$lib/components/layout/InfoPanel.svelte';
+  import UserSetup from '$lib/components/layout/UserSetup.svelte';
   import { casinoStore } from '$lib/stores/casino.svelte.js';
   import { onMount } from 'svelte';
 
@@ -12,6 +13,8 @@
     casinoStore.loadAll();
   });
 </script>
+
+<UserSetup />
 
 <div class="flex h-screen w-screen overflow-hidden bg-casino-bg">
   <!-- Left: Sidebar -->
