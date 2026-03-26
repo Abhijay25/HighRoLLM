@@ -76,6 +76,15 @@ class SlotsScheduler {
     return { ok: true };
   }
 
+  /** Remove a single player from an active slots session. */
+  removePlayer(tableId: string, playerId: string): void {
+    const session = this.sessions.get(tableId);
+    if (!session) return;
+    const timer = session.botIntervals.get(playerId);
+    if (timer) { clearTimeout(timer); session.botIntervals.delete(playerId); }
+    session.engines.delete(playerId);
+  }
+
   getSession(tableId: string): SlotSession | undefined {
     return this.sessions.get(tableId);
   }

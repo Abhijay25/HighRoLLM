@@ -13,12 +13,21 @@ async function getRoomGameType(roomId: string): Promise<string> {
 }
 
 class Casino {
+  /** In-memory semaphore: playerId → tableId they're currently seated at. */
+  private seatedAt = new Map<string, string>();
+
   async joinTable(tableId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
     const table = await db.query.tables.findFirst({ where: eq(tables.id, tableId) });
     if (!table) return { ok: false, error: 'Table not found' };
 
     const seats: string[] = JSON.parse(table.seatPlayerIds ?? '[]');
     if (seats.includes(playerId)) return { ok: true };
+
+    // Enforce single-table seating: leave previous table first
+    const currentTable = this.seatedAt.get(playerId);
+    if (currentTable && currentTable !== tableId) {
+      await this.leaveTable(currentTable, playerId);
+    }
 
     const gameType = await getRoomGameType(table.roomId);
 
@@ -53,6 +62,7 @@ class Casino {
     const player = await db.query.players.findFirst({ where: eq(players.id, playerId) });
     if (player?.isBot) botManager.register(tableId, playerId, seatIndex);
 
+    this.seatedAt.set(playerId, tableId);
     sseEmitter.emit(tableId, { type: 'player-joined', playerId, seatIndex });
 
     if (gameType === 'slots') {
@@ -73,11 +83,13 @@ class Casino {
     const updated = seats.filter((id) => id !== playerId);
     await db.update(tables).set({ seatPlayerIds: JSON.stringify(updated) }).where(eq(tables.id, tableId));
 
+    this.seatedAt.delete(playerId);
     botManager.unregister(tableId, playerId);
     sseEmitter.emit(tableId, { type: 'player-left', playerId });
 
     const gameType = await getRoomGameType(table.roomId);
     if (gameType === 'slots') {
+      slotsScheduler.removePlayer(tableId, playerId);
       if (updated.length === 0) await slotsScheduler.stopTable(tableId).catch(console.error);
     } else if (updated.length < table.minPlayers) {
       await scheduler.stopTable(tableId).catch(console.error);
