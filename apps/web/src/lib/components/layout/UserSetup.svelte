@@ -5,8 +5,9 @@
   let name = $state('');
   let loading = $state(false);
   let error = $state('');
+  let { promptText = 'Enter the casino. The AIs are waiting.' }: { promptText?: string } = $props();
 
-  const show = $derived(!userStore.id);
+  const show = $derived(!userStore.id && userStore.showSetup);
 
   async function createPlayer() {
     if (!name.trim()) { error = 'Please enter a name.'; return; }
@@ -17,6 +18,10 @@
       await trpc.casino.createPlayer.mutate({ id, name: name.trim(), isBot: false });
       userStore.id = id;
       userStore.name = name.trim();
+      userStore.persist();
+      userStore.onSetupComplete?.();
+      userStore.onSetupComplete = null;
+      userStore.showSetup = false;
     } catch (e) {
       error = 'Failed to create player. Try again.';
     } finally {
@@ -31,7 +36,7 @@
       <h1 class="text-3xl font-bold tracking-widest mb-1">
         <span class="text-neon-pink glow-pink">HIGH</span><span class="text-neon-blue glow-blue">RO</span><span class="text-white">LLM</span>
       </h1>
-      <p class="text-text-secondary text-sm mb-8">Enter the casino. The AIs are waiting.</p>
+      <p class="text-text-secondary text-sm mb-8">{promptText}</p>
 
       <div class="space-y-4">
         <div class="text-left">
@@ -57,6 +62,13 @@
                  hover:bg-neon-blue/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {loading ? 'Entering...' : 'Enter Casino →'}
+        </button>
+
+        <button
+          onclick={() => { userStore.showSetup = false; }}
+          class="text-xs text-text-dim hover:text-text-secondary transition-colors underline"
+        >
+          Just watching
         </button>
       </div>
 

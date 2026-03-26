@@ -19,6 +19,8 @@ class UserStore {
   cash = $state(10000);
   chips = $state(0);
   soundEnabled = $state(true);
+  showSetup = $state(false);
+  onSetupComplete = $state<(() => void) | null>(null);
 
   get totalAssets(): number {
     return this.cash + this.chips;

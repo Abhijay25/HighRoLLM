@@ -27,6 +27,10 @@
     casinoStore.activeTableId = tableId;
     goto(`/table/${tableId}`);
   }
+
+  function handlePlayClick() {
+    userStore.showSetup = true;
+  }
 </script>
 
 <div class="flex flex-col h-full">
@@ -84,6 +88,16 @@
 
   <!-- Footer -->
   <div class="border-t border-casino-border px-3 py-3 space-y-2">
+    {#if !userStore.id}
+      <button
+        onclick={handlePlayClick}
+        class="w-full py-2 rounded-lg font-semibold text-sm bg-neon-blue/20 border border-neon-blue text-neon-blue
+               hover:bg-neon-blue/40 transition-colors"
+      >
+        💰 Add Cash & Play
+      </button>
+    {/if}
+
     <div class="flex items-center justify-between text-xs text-text-secondary">
       <span>🤖 {casinoStore.botPlayers.length} bots</span>
       <button

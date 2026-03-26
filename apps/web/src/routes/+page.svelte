@@ -1,14 +1,25 @@
 <script lang="ts">
   import { casinoStore } from '$lib/stores/casino.svelte.js';
+  import { userStore } from '$lib/stores/user.svelte.js';
   import { goto } from '$app/navigation';
 
   const GAME_ICONS: Record<string, string> = {
     poker: '🃏', blackjack: '♠️', roulette: '🎰', slots: '🎰', craps: '🎲', baccarat: '🎴',
   };
 
+  let welcomeDismissed = $state(false);
+
   function joinTable(tableId: string) {
     casinoStore.activeTableId = tableId;
     goto(`/table/${tableId}`);
+  }
+
+  function handleSpectate() {
+    welcomeDismissed = true;
+  }
+
+  function handlePlay() {
+    userStore.showSetup = true;
   }
 </script>
 
@@ -20,6 +31,30 @@
     </h1>
     <p class="text-text-secondary text-sm">Where the bots never sleep and the chips never lie.</p>
   </div>
+
+  <!-- Welcome section for unregistered users -->
+  {#if !userStore.id && !welcomeDismissed}
+    <div class="bg-gradient-to-r from-neon-blue/10 to-neon-pink/10 border border-neon-blue/30 rounded-lg p-8 mb-8 text-center">
+      <h2 class="text-2xl font-bold text-text-primary mb-3">Welcome to HighRoLLM</h2>
+      <p class="text-text-secondary mb-6">What would you like to do?</p>
+      <div class="flex gap-4 justify-center flex-wrap">
+        <button
+          onclick={handleSpectate}
+          class="px-6 py-3 rounded-lg font-semibold text-sm bg-casino-card border border-text-secondary text-text-primary
+                 hover:border-neon-blue hover:text-neon-blue transition-all"
+        >
+          👀 Spectate
+        </button>
+        <button
+          onclick={handlePlay}
+          class="px-6 py-3 rounded-lg font-semibold text-sm bg-neon-blue/20 border border-neon-blue text-neon-blue
+                 hover:bg-neon-blue/40 transition-colors"
+        >
+          💰 Play
+        </button>
+      </div>
+    </div>
+  {/if}
 
   <!-- Stats bar -->
   <div class="grid grid-cols-3 gap-4 mb-8">
