@@ -2,9 +2,11 @@ import { PokerEngine } from '@highrollm/engine';
 import type { PokerState, PokerAction } from '@highrollm/engine';
 import { botBrain } from '../bot/bot-brain.js';
 import { botManager } from '../bot/bot-manager.js';
+import { recordMemory } from '../bot/memory.js';
+import { maybeEvolve, updateMoodFromResults } from '../bot/evolution.js';
 import { sseEmitter } from './sse-emitter.js';
 import { db } from '../db.js';
-import { tables, gameLog, players } from '../../../../drizzle/schema.js';
+import { tables, gameLog, players, botStats } from '../../../../drizzle/schema.js';
 import { eq } from 'drizzle-orm';
 
 const BOT_THINK_MS = 1500; // delay between bot actions (configurable)
@@ -231,6 +233,36 @@ class Scheduler {
       })),
     });
     this.logEvent(session.tableId, 'result', null, { winners: result.winners });
+
+    // Post-round: record memories, update stats, maybe evolve for bots
+    const winnerIds = new Set(result.winners.map((w) => w.playerId));
+    for (const p of session.state.players) {
+      const isBot = p.id !== session.userPlayerId;
+      if (!isBot) continue;
+
+      const won = winnerIds.has(p.id);
+      const winnings = result.winners.filter((w) => w.playerId === p.id).reduce((s, w) => s + w.potAmount, 0);
+      const outcome = won ? 'win' : 'loss';
+      const handDesc = result.playerHands.find((h) => h.playerId === p.id)?.hand.description ?? 'unknown';
+
+      await recordMemory(p.id, {
+        summary: `${won ? 'Won' : 'Lost'} a hand with ${handDesc} (${session.state.phase})`,
+        outcome,
+        gameType: 'poker',
+        chipsWon: won ? winnings : -Math.abs(winnings),
+      }).catch(console.error);
+
+      // Update bot_stats
+      await db.insert(botStats)
+        .values({ botId: p.id, gameType: 'poker', handsPlayed: 1, handsWon: won ? 1 : 0, totalChipsWon: won ? winnings : 0, totalChipsLost: won ? 0 : winnings })
+        .onConflictDoNothing()
+        .catch(console.error);
+
+      await updateMoodFromResults(p.id, [outcome]).catch(console.error);
+
+      // Check for evolution (every 20 hands — rough approximation using round number)
+      await maybeEvolve(p.id, session.state.roundNumber).catch(console.error);
+    }
   }
 
   private async startNextRound(session: TableSession): Promise<void> {

@@ -1,16 +1,7 @@
 <script lang="ts">
   import { casinoStore } from '$lib/stores/casino.svelte.js';
   import { userStore } from '$lib/stores/user.svelte.js';
-
-  const MOOD_EMOJI: Record<string, string> = {
-    happy: '😄', excited: '🤩', neutral: '😐',
-    frustrated: '😤', sad: '😞', cocky: '😏',
-    nervous: '😰', focused: '🎯',
-  };
-
-  const TRAIT_LABELS: Record<string, string> = {
-    traitDaring: 'Daring', traitPatience: 'Patience', traitBluffing: 'Bluff',
-  };
+  import BotCard from '$lib/components/ui/BotCard.svelte';
 
   function fmtCash(n: number): string {
     return '$' + n.toLocaleString();
@@ -27,28 +18,39 @@
   </div>
 
   <!-- Players list -->
-  <div class="flex-1 overflow-y-auto">
-    <div class="px-3 py-2 text-xs font-semibold text-text-dim uppercase tracking-wider border-b border-casino-border">
-      Players
-    </div>
+  <div class="shrink-0 px-3 py-2 text-xs font-semibold text-text-dim uppercase tracking-wider border-b border-casino-border">
+    Players ({casinoStore.players.length})
+  </div>
 
+  <div class="flex-1 overflow-y-auto">
     {#each casinoStore.players as player (player.id)}
-      <div class="px-3 py-2.5 border-b border-casino-border/50 hover:bg-casino-card/40 transition-colors cursor-pointer">
-        <div class="flex items-center gap-2 mb-1">
-          <!-- Avatar placeholder -->
-          <div class="w-6 h-6 rounded-full bg-casino-border flex items-center justify-center text-xs font-bold
-            {player.isBot ? 'text-neon-green' : 'text-neon-blue'}">
-            {player.name[0]}
+      {#if player.isBot}
+        {@const profile = casinoStore.getBotProfile(player.id)}
+        <BotCard
+          id={player.id}
+          name={player.name}
+          badge={profile?.personalityBadge ?? 'neutral'}
+          mood={profile?.mood ?? 'neutral'}
+          chips={player.chips}
+          cash={player.cash}
+          traitDaring={profile?.traitDaring ?? 0.5}
+          traitPatience={profile?.traitPatience ?? 0.5}
+          traitBluffing={profile?.traitBluffing ?? 0.5}
+          backstory={profile?.backstory}
+        />
+      {:else}
+        <!-- Human player -->
+        <div class="px-3 py-2.5 border-b border-casino-border/50">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-full bg-neon-blue/20 border border-neon-blue flex items-center justify-center text-xs font-bold text-neon-blue">
+              {player.name[0]}
+            </div>
+            <span class="text-sm font-medium text-text-primary">{player.name}</span>
+            <span class="text-xs text-neon-blue ml-auto">human</span>
           </div>
-          <span class="text-sm font-medium text-text-primary flex-1 truncate">{player.name}</span>
-          {#if player.isBot}
-            <span class="text-neon-green text-xs opacity-70">bot</span>
-          {/if}
+          <div class="text-xs text-text-secondary mt-0.5 ml-8">{fmtCash(player.cash + player.chips)}</div>
         </div>
-        <div class="text-xs text-text-secondary">
-          {fmtCash(player.cash + player.chips)}
-        </div>
-      </div>
+      {/if}
     {:else}
       <p class="px-3 py-3 text-xs text-text-dim italic">No players yet</p>
     {/each}
