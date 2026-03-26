@@ -38,29 +38,32 @@ await (async () => {
   const pokerTables = allTables.filter(({ room }) => room.gameType === 'poker');
   const slotsTables = allTables.filter(({ room }) => room.gameType === 'slots');
 
-  // Round-robin bots across poker tables until each reaches minPlayers.
-  let botIndex = 0;
+  // Track which bots are assigned globally — each bot sits at one table only.
+  const assignedGlobal = new Set<string>();
+  const availableBot = (): string | null => {
+    for (const id of botIds) {
+      if (!assignedGlobal.has(id)) return id;
+    }
+    return null;
+  };
+
+  // Poker tables first (higher priority, need minPlayers each).
   for (const { table } of pokerTables) {
-    const assignedToBots = new Set<string>();
     let seated = 0;
-
-    while (seated < table.minPlayers && assignedToBots.size < botIds.length) {
-      const botId = botIds[botIndex % botIds.length];
-      botIndex++;
-
-      if (!assignedToBots.has(botId)) {
-        assignedToBots.add(botId);
-        const result = await casino.joinTable(table.id, botId);
-        if (result.ok) seated++;
-      }
+    while (seated < table.minPlayers) {
+      const botId = availableBot();
+      if (!botId) break;
+      assignedGlobal.add(botId);
+      const result = await casino.joinTable(table.id, botId);
+      if (result.ok) seated++;
     }
   }
 
-  // Assign one bot per slots machine (human can evict them later).
+  // Remaining bots go to slots machines (one per machine).
   for (const { table } of slotsTables) {
-    if (botIndex >= botIds.length * 2) break; // don't over-assign
-    const botId = botIds[botIndex % botIds.length];
-    botIndex++;
+    const botId = availableBot();
+    if (!botId) break;
+    assignedGlobal.add(botId);
     await casino.joinTable(table.id, botId).catch(console.error);
   }
 })().catch(console.error);
