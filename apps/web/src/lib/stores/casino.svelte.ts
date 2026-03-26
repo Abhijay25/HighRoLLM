@@ -1,4 +1,5 @@
 import { trpc } from '$lib/trpc.js';
+import { userStore } from './user.svelte.js';
 
 export interface RoomData {
   id: string;
@@ -97,6 +98,8 @@ class CasinoStore {
       }
       this.balanceDeltas = newDeltas;
       this.players = players as PlayerData[];
+      const me = (players as PlayerData[]).find(p => p.id === userStore.id);
+      if (me) { userStore.cash = me.cash; userStore.chips = me.chips; }
     } catch { /* silent — non-critical polling */ }
   }
 
