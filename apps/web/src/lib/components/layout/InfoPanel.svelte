@@ -8,8 +8,17 @@
     return '$' + n.toLocaleString();
   }
 
-  async function removePlayer(id: string) {
-    if (!confirm('Remove this player permanently?')) return;
+  let confirmTarget = $state<{ id: string; name: string } | null>(null);
+
+  function requestRemove(id: string) {
+    const player = casinoStore.players.find(p => p.id === id);
+    confirmTarget = { id, name: player?.name ?? 'this player' };
+  }
+
+  async function confirmRemove() {
+    if (!confirmTarget) return;
+    const id = confirmTarget.id;
+    confirmTarget = null;
     try {
       await trpc.casino.removePlayer.mutate({ playerId: id });
       await casinoStore.loadPlayers();
@@ -52,7 +61,7 @@
           traitBluffing={profile?.traitBluffing ?? 0.5}
           backstory={profile?.backstory}
           tableLabel={tableInfo ? `${tableInfo.gameType} · ${tableInfo.label}` : null}
-          onRemove={removePlayer}
+          onRemove={requestRemove}
         />
       {:else}
         <!-- Human player -->
@@ -72,7 +81,7 @@
             {/if}
             <span class="text-xs text-neon-blue ml-auto">human</span>
             <button
-              onclick={(e) => { e.stopPropagation(); removePlayer(player.id); }}
+              onclick={(e) => { e.stopPropagation(); requestRemove(player.id); }}
               class="text-text-dim hover:text-neon-pink transition-colors text-lg leading-none ml-1"
               title="Remove player"
             >
@@ -116,3 +125,36 @@
     </div>
   </div>
 </div>
+
+{#if confirmTarget}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+    onclick={() => (confirmTarget = null)}
+  >
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div
+      class="bg-casino-surface border border-casino-border rounded-xl p-5 w-72 shadow-2xl"
+      onclick={(e) => e.stopPropagation()}
+    >
+      <p class="text-sm text-text-primary mb-1">Remove <span class="font-semibold text-neon-pink">{confirmTarget.name}</span>?</p>
+      <p class="text-xs text-text-dim mb-5">This will permanently delete their profile, memories, stats, and chips.</p>
+      <div class="flex gap-2 justify-end">
+        <button
+          onclick={() => (confirmTarget = null)}
+          class="px-4 py-1.5 rounded text-xs font-medium bg-casino-card border border-casino-border text-text-secondary
+                 hover:text-text-primary transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onclick={confirmRemove}
+          class="px-4 py-1.5 rounded text-xs font-medium bg-neon-pink/20 border border-neon-pink text-neon-pink
+                 hover:bg-neon-pink/40 transition-colors"
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
