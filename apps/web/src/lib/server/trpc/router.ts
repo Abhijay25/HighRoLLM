@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { router, publicProcedure } from './init.js';
 import { db } from '../db.js';
-import { settings, rooms, tables, players } from '../../../../drizzle/schema.js';
+import { settings } from '../../../../drizzle/schema.js';
 import { eq } from 'drizzle-orm';
 import { casino } from '../casino/casino.js';
+
+const pokerActionSchema = z.object({
+  type: z.enum(['fold', 'check', 'call', 'raise', 'all-in']),
+  amount: z.number().optional(),
+});
 
 export const appRouter = router({
   // ── Settings ───────────────────────────────────────────────────────────────
@@ -28,38 +33,37 @@ export const appRouter = router({
 
   // ── Casino ─────────────────────────────────────────────────────────────────
   casino: {
-    rooms: publicProcedure.query(async () => {
-      return db.query.rooms.findMany({ with: { tables: true } });
-    }),
+    rooms: publicProcedure.query(() =>
+      db.query.rooms.findMany({ with: { tables: true } })
+    ),
 
-    players: publicProcedure.query(async () => {
-      return db.query.players.findMany();
-    }),
+    players: publicProcedure.query(() =>
+      db.query.players.findMany()
+    ),
+
+    botProfiles: publicProcedure.query(() =>
+      db.query.botProfiles.findMany()
+    ),
 
     joinTable: publicProcedure
       .input(z.object({ tableId: z.string(), playerId: z.string() }))
-      .mutation(async ({ input }) => {
-        return casino.joinTable(input.tableId, input.playerId);
-      }),
+      .mutation(({ input }) => casino.joinTable(input.tableId, input.playerId)),
 
     leaveTable: publicProcedure
       .input(z.object({ tableId: z.string(), playerId: z.string() }))
-      .mutation(async ({ input }) => {
-        return casino.leaveTable(input.tableId, input.playerId);
-      }),
+      .mutation(({ input }) => casino.leaveTable(input.tableId, input.playerId)),
 
     playerAction: publicProcedure
-      .input(z.object({
-        tableId: z.string(),
-        playerId: z.string(),
-        action: z.object({
-          type: z.enum(['fold', 'check', 'call', 'raise', 'all-in']),
-          amount: z.number().optional(),
-        }),
-      }))
-      .mutation(async ({ input }) => {
-        return casino.applyPlayerAction(input.tableId, input.playerId, input.action);
-      }),
+      .input(z.object({ tableId: z.string(), playerId: z.string(), action: pokerActionSchema }))
+      .mutation(({ input }) => casino.applyPlayerAction(input.tableId, input.playerId, input.action)),
+
+    cashToChips: publicProcedure
+      .input(z.object({ playerId: z.string(), amount: z.number().positive() }))
+      .mutation(({ input }) => casino.cashToChips(input.playerId, input.amount)),
+
+    chipsToCash: publicProcedure
+      .input(z.object({ playerId: z.string(), amount: z.number().positive() }))
+      .mutation(({ input }) => casino.chipsToCash(input.playerId, input.amount)),
   },
 });
 

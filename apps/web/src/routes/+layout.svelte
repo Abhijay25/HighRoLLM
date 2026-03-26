@@ -9,8 +9,7 @@
   let { children } = $props();
 
   onMount(() => {
-    casinoStore.loadRooms();
-    casinoStore.loadPlayers();
+    casinoStore.loadAll();
   });
 </script>
 
