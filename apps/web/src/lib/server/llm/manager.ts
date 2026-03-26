@@ -11,6 +11,8 @@ class LLMManager {
   private _provider: LLMProvider | null = null;
   private queue: Array<() => Promise<void>> = [];
   private active = 0;
+  /** When set, all LLM calls are rejected until this timestamp. */
+  private rateLimitUntil = 0;
 
   /** Lazy-init: uses SvelteKit $env which is guaranteed loaded. */
   private get provider(): LLMProvider {
@@ -56,11 +58,27 @@ class LLMManager {
 
   /** Generate with queue — caps concurrency to MAX_CONCURRENT. */
   generate(messages: Parameters<LLMProvider['generate']>[0], options?: Parameters<LLMProvider['generate']>[1]): Promise<string> {
+    // Fast-reject during rate limit cooldown
+    if (this.rateLimitUntil > Date.now()) {
+      return Promise.reject(new Error('Rate limited — backing off'));
+    }
+
     return new Promise((resolve, reject) => {
       const task = async () => {
         try {
           resolve(await this.provider.generate(messages, options));
-        } catch (err) {
+        } catch (err: unknown) {
+          // Detect 429 and set backoff
+          if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 429) {
+            const retryAfter = (err as { headers?: Headers }).headers?.get?.('retry-after');
+            const backoffMs = retryAfter ? parseInt(retryAfter, 10) * 1000 : 120_000;
+            this.rateLimitUntil = Date.now() + backoffMs;
+            console.warn(`[LLM] Rate limited — backing off for ${Math.round(backoffMs / 1000)}s`);
+            // Drain remaining queued tasks with rejection
+            while (this.queue.length > 0) {
+              this.queue.shift();
+            }
+          }
           reject(err);
         } finally {
           this.active--;

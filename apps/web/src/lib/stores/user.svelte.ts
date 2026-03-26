@@ -7,7 +7,13 @@ function loadSaved(): { id: string | null; name: string; cash: number; chips: nu
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { id: null, name: 'Player', cash: 10000, chips: 0 };
-    return JSON.parse(raw) as { id: string; name: string; cash: number; chips: number };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      id: (parsed.id as string) ?? null,
+      name: (parsed.name as string) ?? 'Player',
+      cash: typeof parsed.cash === 'number' ? parsed.cash : 10000,
+      chips: typeof parsed.chips === 'number' ? parsed.chips : 0,
+    };
   } catch {
     return { id: null, name: 'Player', cash: 10000, chips: 0 };
   }
