@@ -7,12 +7,14 @@ import { OpenAICompatProvider } from './openai-compat.js';
 const MAX_CONCURRENT = 3;
 
 class LLMManager {
-  private provider: LLMProvider;
+  private _provider: LLMProvider | null = null;
   private queue: Array<() => Promise<void>> = [];
   private active = 0;
 
-  constructor() {
-    this.provider = this.build();
+  /** Lazy-init: env vars may not be loaded at module-load time (Vite/SvelteKit). */
+  private get provider(): LLMProvider {
+    if (!this._provider) this._provider = this.build();
+    return this._provider;
   }
 
   private build(): LLMProvider {
