@@ -60,7 +60,6 @@
     tableStatus = table?.status ?? 'waiting';
     // If game is active, spectator shouldn't see "waiting for players"
     if (tableStatus === 'active') {
-      canJoin = false;
       // Fetch current game state so late-joining spectators see the live state
       const gs = await trpc.casino.getGameState.query({ tableId: id });
       if (gs) {
@@ -73,6 +72,9 @@
           gameStartedAt = gs.startedAt;
           startTimerTick();
         }
+      } else {
+        // Session no longer exists (loop crashed) — treat as waiting
+        tableStatus = 'waiting';
       }
     }
     // Check if user is already seated

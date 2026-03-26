@@ -108,16 +108,14 @@ await (async () => {
     .from(tables)
     .innerJoin(rooms, eq(tables.roomId, rooms.id));
 
-  // Clear stale bot seats from all tables.
+  // Clear stale state from prior runs: reset all tables to waiting, remove bot seats.
   for (const { table } of allTables) {
     const seats: string[] = JSON.parse(table.seatPlayerIds ?? '[]');
     const cleaned = seats.filter((id) => !botIdSet.has(id));
-    if (cleaned.length !== seats.length) {
-      await db
-        .update(tables)
-        .set({ seatPlayerIds: JSON.stringify(cleaned) })
-        .where(eq(tables.id, table.id));
-    }
+    await db
+      .update(tables)
+      .set({ seatPlayerIds: JSON.stringify(cleaned), status: 'waiting' })
+      .where(eq(tables.id, table.id));
   }
 
   // Build available slots (skip game types with no scheduler, e.g. blackjack).
