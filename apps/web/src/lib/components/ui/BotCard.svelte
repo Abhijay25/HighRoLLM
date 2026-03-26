@@ -8,8 +8,9 @@
     chips: number; cash: number;
     traitDaring: number; traitPatience: number; traitBluffing: number;
     backstory?: string;
+    tableLabel?: string | null;
   }
-  let { id, name, badge, mood, chips, cash, traitDaring, traitPatience, traitBluffing, backstory }: Props = $props();
+  let { id, name, badge, mood, chips, cash, traitDaring, traitPatience, traitBluffing, backstory, tableLabel = null }: Props = $props();
 
   const MOOD_EMOJI: Record<string, string> = {
     happy: '😄', excited: '🤩', neutral: '😐', frustrated: '😤',
@@ -48,6 +49,9 @@
         <span class="text-xs text-text-dim">{MOOD_EMOJI[mood] ?? '😐'}</span>
       </div>
       <div class="text-xs text-text-secondary">${total.toLocaleString()}</div>
+      {#if tableLabel}
+        <div class="text-xs text-text-dim capitalize">{tableLabel}</div>
+      {/if}
     </div>
     <span class="text-xs text-text-dim capitalize px-1.5 py-0.5 rounded bg-casino-border/50">{badge}</span>
   </div>

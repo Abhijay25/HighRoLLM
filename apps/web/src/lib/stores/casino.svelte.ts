@@ -43,8 +43,12 @@ class CasinoStore {
   rooms = $state<RoomData[]>([]);
   players = $state<PlayerData[]>([]);
   botProfiles = $state<BotProfileData[]>([]);
+  /** Tracks balance deltas since last poll: playerId → change in total (cash+chips). */
+  balanceDeltas = $state<Map<string, number>>(new Map());
   loading = $state(false);
   activeTableId = $state<string | null>(null);
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private prevTotals = new Map<string, number>();
 
   async loadAll() {
     this.loading = true;
@@ -57,9 +61,43 @@ class CasinoStore {
       this.rooms = rooms as RoomData[];
       this.players = players as PlayerData[];
       this.botProfiles = profiles as BotProfileData[];
+      // Snapshot initial totals
+      for (const p of this.players) this.prevTotals.set(p.id, p.cash + p.chips);
     } finally {
       this.loading = false;
     }
+  }
+
+  /** Start polling player balances + rooms every intervalMs. */
+  startPolling(intervalMs = 5000) {
+    this.stopPolling();
+    this.pollTimer = setInterval(() => this.refreshLive(), intervalMs);
+  }
+
+  stopPolling() {
+    if (this.pollTimer) { clearInterval(this.pollTimer); this.pollTimer = null; }
+  }
+
+  private async refreshLive() {
+    try {
+      const [rooms, players] = await Promise.all([
+        trpc.casino.rooms.query(),
+        trpc.casino.players.query(),
+      ]);
+      this.rooms = rooms as RoomData[];
+      // Compute deltas before updating
+      const newDeltas = new Map<string, number>();
+      for (const p of players as PlayerData[]) {
+        const prev = this.prevTotals.get(p.id);
+        const curr = p.cash + p.chips;
+        if (prev !== undefined && curr !== prev) {
+          newDeltas.set(p.id, curr - prev);
+        }
+        this.prevTotals.set(p.id, curr);
+      }
+      this.balanceDeltas = newDeltas;
+      this.players = players as PlayerData[];
+    } catch { /* silent — non-critical polling */ }
   }
 
   async loadRooms() {
@@ -81,6 +119,19 @@ class CasinoStore {
 
   getBotProfile(id: string): BotProfileData | undefined {
     return this.botProfiles.find((p) => p.id === id);
+  }
+
+  /** Returns the table label + game type a player is seated at, or null. */
+  getPlayerTable(playerId: string): { label: string; gameType: string; tableId: string } | null {
+    for (const room of this.rooms) {
+      for (const table of room.tables) {
+        const seats: string[] = JSON.parse(table.seatPlayerIds ?? '[]');
+        if (seats.includes(playerId)) {
+          return { label: table.label, gameType: room.gameType, tableId: table.id };
+        }
+      }
+    }
+    return null;
   }
 }
 

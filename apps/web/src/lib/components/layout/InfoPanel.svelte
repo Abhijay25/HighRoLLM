@@ -24,6 +24,7 @@
 
   <div class="flex-1 overflow-y-auto">
     {#each casinoStore.players as player (player.id)}
+      {@const tableInfo = casinoStore.getPlayerTable(player.id)}
       {#if player.isBot}
         {@const profile = casinoStore.getBotProfile(player.id)}
         <BotCard
@@ -37,6 +38,7 @@
           traitPatience={profile?.traitPatience ?? 0.5}
           traitBluffing={profile?.traitBluffing ?? 0.5}
           backstory={profile?.backstory}
+          tableLabel={tableInfo ? `${tableInfo.gameType} · ${tableInfo.label}` : null}
         />
       {:else}
         <!-- Human player -->
@@ -49,6 +51,9 @@
             <span class="text-xs text-neon-blue ml-auto">human</span>
           </div>
           <div class="text-xs text-text-secondary mt-0.5 ml-8">{fmtCash(player.cash + player.chips)}</div>
+          {#if tableInfo}
+            <div class="text-xs text-text-dim mt-0.5 ml-8 capitalize">{tableInfo.gameType} · {tableInfo.label}</div>
+          {/if}
         </div>
       {/if}
     {:else}
