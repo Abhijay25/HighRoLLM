@@ -1,23 +1,104 @@
 /**
- * Server startup hook: seeds tables with bots so games are already
- * running when the first user visits. Clears stale bot seats from prior
- * runs, then round-robins bots across poker tables (minPlayers each) and
- * assigns one bot per slots machine. Blackjack is skipped (no scheduler).
+ * Server startup hook: bots autonomously choose which table to join based
+ * on their personality traits and past game performance. Clears stale seats
+ * from prior runs, then lets each bot pick its preferred table.
  */
 import type { Handle } from '@sveltejs/kit';
 import { db } from '$lib/server/db.js';
-import { tables, players, rooms } from '../drizzle/schema.js';
+import { tables, players, rooms, botProfiles, botStats } from '../drizzle/schema.js';
 import { eq } from 'drizzle-orm';
 import { casino } from '$lib/server/casino/casino.js';
 
+interface TableSlot {
+  tableId: string;
+  gameType: string;
+  maxSeats: number;
+  minPlayers: number;
+  seated: number;
+}
+
+interface BotPrefs {
+  id: string;
+  traitDaring: number;
+  traitPatience: number;
+  traitBluffing: number;
+  traitSociable: number;
+  traitSuperstitious: number;
+  winRates: Map<string, number>; // gameType → win rate (0-1)
+}
+
+/**
+ * Score how much a bot wants to sit at a given table.
+ * Higher = stronger preference. Personality-driven + past performance.
+ */
+function scoreTable(bot: BotPrefs, slot: TableSlot): number {
+  let score = 0;
+
+  switch (slot.gameType) {
+    case 'poker':
+      // Strategic players: bluffing, patience, daring all matter
+      score += bot.traitBluffing * 3;
+      score += bot.traitPatience * 2;
+      score += bot.traitDaring * 1.5;
+      // Social bots prefer multiplayer
+      score += bot.traitSociable * 1;
+      break;
+    case 'slots':
+      // Superstitious, impatient, risk-loving bots prefer slots
+      score += bot.traitSuperstitious * 3;
+      score += (1 - bot.traitPatience) * 2; // impatient → slots
+      score += bot.traitDaring * 1;
+      // Less social bots are fine playing alone
+      score += (1 - bot.traitSociable) * 0.5;
+      break;
+    default:
+      score = 1; // neutral for unknown game types
+  }
+
+  // Bonus for game types where this bot has won before
+  const wr = bot.winRates.get(slot.gameType);
+  if (wr !== undefined) {
+    score += wr * 2; // up to +2 for 100% win rate
+  }
+
+  // Small random factor so assignments aren't identical every restart
+  score += Math.random() * 0.5;
+
+  return score;
+}
+
 await (async () => {
-  const bots = await db.select().from(players).where(eq(players.isBot, true));
-  if (bots.length === 0) return;
+  const allBots = await db.select().from(players).where(eq(players.isBot, true));
+  if (allBots.length === 0) return;
 
-  const botIds = bots.map((b) => b.id);
-  const botIdSet = new Set(botIds);
+  const botIdSet = new Set(allBots.map((b) => b.id));
 
-  // Fetch all tables with their room to check gameType.
+  // Load personality profiles and stats for preference scoring.
+  const profiles = await db.select().from(botProfiles);
+  const stats = await db.select().from(botStats);
+
+  const profileMap = new Map(profiles.map((p) => [p.id, p]));
+  const statsMap = new Map<string, Map<string, number>>();
+  for (const s of stats) {
+    if (!statsMap.has(s.botId)) statsMap.set(s.botId, new Map());
+    const wr = s.handsPlayed > 0 ? s.handsWon / s.handsPlayed : 0;
+    statsMap.get(s.botId)!.set(s.gameType, wr);
+  }
+
+  const botPrefs: BotPrefs[] = allBots.map((b) => {
+    const p = profileMap.get(b.id);
+    return {
+      id: b.id,
+      traitDaring: p?.traitDaring ?? 0.5,
+      traitPatience: p?.traitPatience ?? 0.5,
+      traitBluffing: p?.traitBluffing ?? 0.5,
+      traitSociable: p?.traitSociable ?? 0.5,
+      traitSuperstitious: p?.traitSuperstitious ?? 0.5,
+      winRates: statsMap.get(b.id) ?? new Map(),
+    };
+  });
+
+  // Fetch all tables with their room.
   const allTables = await db
     .select({ table: tables, room: rooms })
     .from(tables)
@@ -35,55 +116,58 @@ await (async () => {
     }
   }
 
-  const pokerTables = allTables.filter(({ room }) => room.gameType === 'poker');
-  const slotsTables = allTables.filter(({ room }) => room.gameType === 'slots');
+  // Build available slots (skip game types with no scheduler, e.g. blackjack).
+  const supportedTypes = new Set(['poker', 'slots']);
+  const slots: TableSlot[] = allTables
+    .filter(({ room }) => supportedTypes.has(room.gameType))
+    .map(({ table, room }) => ({
+      tableId: table.id,
+      gameType: room.gameType,
+      maxSeats: table.maxSeats,
+      minPlayers: table.minPlayers,
+      seated: 0,
+    }));
 
-  // Track which bots are assigned globally — each bot sits at one table only.
-  const assignedGlobal = new Set<string>();
-  const availableBot = (): string | null => {
-    for (const id of botIds) {
-      if (!assignedGlobal.has(id)) return id;
+  // Each bot picks its highest-scored table that still has room.
+  const assigned = new Set<string>();
+  // Shuffle bots so first-pick advantage rotates each restart.
+  const shuffled = [...botPrefs].sort(() => Math.random() - 0.5);
+
+  for (const bot of shuffled) {
+    // Score all tables, pick the best one with available seats.
+    const ranked = slots
+      .filter((s) => s.seated < s.maxSeats)
+      .map((s) => ({ slot: s, score: scoreTable(bot, s) }))
+      .sort((a, b) => b.score - a.score);
+
+    if (ranked.length === 0) break;
+
+    const pick = ranked[0]!.slot;
+    const result = await casino.joinTable(pick.tableId, bot.id);
+    if (result.ok) {
+      pick.seated++;
+      assigned.add(bot.id);
     }
-    return null;
-  };
-
-  // Spread bots across game types: fill one poker table, then slots, then more poker.
-  const pending = [...pokerTables];
-  const filledPoker = new Set<string>();
-
-  // Phase 1: one poker table gets minPlayers bots.
-  if (pending.length > 0) {
-    const { table } = pending.shift()!;
-    let seated = 0;
-    while (seated < table.minPlayers) {
-      const botId = availableBot();
-      if (!botId) break;
-      assignedGlobal.add(botId);
-      const result = await casino.joinTable(table.id, botId);
-      if (result.ok) seated++;
-    }
-    filledPoker.add(table.id);
   }
 
-  // Phase 2: remaining bots go to slots machines (one per machine).
-  for (const { table } of slotsTables) {
-    const botId = availableBot();
-    if (!botId) break;
-    assignedGlobal.add(botId);
-    await casino.joinTable(table.id, botId).catch(console.error);
-  }
+  // Poker needs minPlayers to start. If a table has 1 bot but needs 2,
+  // it can't start. Try to pair up lone poker bots by moving from overfull slots.
+  for (const slot of slots) {
+    if (slot.gameType !== 'poker' || slot.seated === 0 || slot.seated >= slot.minPlayers) continue;
+    // This poker table needs more players — pull from a slots table if possible.
+    const donor = slots.find((s) => s.gameType === 'slots' && s.seated > 0);
+    if (!donor) break;
+    // Find the bot at the donor table
+    const donorTable = await db.query.tables.findFirst({ where: eq(tables.id, donor.tableId) });
+    if (!donorTable) continue;
+    const donorSeats: string[] = JSON.parse(donorTable.seatPlayerIds ?? '[]');
+    const moveBotId = donorSeats.find((id) => botIdSet.has(id));
+    if (!moveBotId) continue;
 
-  // Phase 3: any leftover bots fill remaining poker tables.
-  for (const { table } of pending) {
-    if (filledPoker.has(table.id)) continue;
-    let seated = 0;
-    while (seated < table.minPlayers) {
-      const botId = availableBot();
-      if (!botId) break;
-      assignedGlobal.add(botId);
-      const result = await casino.joinTable(table.id, botId);
-      if (result.ok) seated++;
-    }
+    await casino.leaveTable(donor.tableId, moveBotId);
+    donor.seated--;
+    const result = await casino.joinTable(slot.tableId, moveBotId);
+    if (result.ok) slot.seated++;
   }
 })().catch(console.error);
 
