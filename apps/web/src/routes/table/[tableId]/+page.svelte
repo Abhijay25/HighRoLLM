@@ -6,6 +6,7 @@
   import { userStore } from '$lib/stores/user.svelte.js';
   import SlotsTable from '$lib/components/games/SlotsTable.svelte';
   import ChatLog from '$lib/components/layout/ChatLog.svelte';
+  import { casinoStore } from '$lib/stores/casino.svelte.js';
 
   const tableId = $derived(page.params.tableId);
 
@@ -17,6 +18,7 @@
   let connected = $state(false);
   let userChips = $state(0);
   let lastSlotEvent = $state<Record<string, unknown> | null>(null);
+  let seatedPlayerName = $state<string | null>(null);
   let dealProgress = $state('');
 
   // Timer state
@@ -77,10 +79,14 @@
         tableStatus = 'waiting';
       }
     }
-    // Check if user is already seated
-    if (userStore.id && table?.seatPlayerIds) {
+    // Check if user is already seated + resolve seated player name for slots
+    if (table?.seatPlayerIds) {
       const seats: string[] = JSON.parse(table.seatPlayerIds);
-      isSeated = seats.includes(userStore.id);
+      if (userStore.id) isSeated = seats.includes(userStore.id);
+      if (seats.length > 0) {
+        const player = casinoStore.players.find((p) => p.id === seats[0]);
+        seatedPlayerName = player?.name ?? seats[0];
+      }
     }
   }
 
@@ -217,6 +223,7 @@
 
   $effect(() => {
     if (tableId) {
+      chatStore.clear();
       loadTableInfo(tableId);
       connectSSE(tableId);
     }
@@ -269,10 +276,11 @@
     {#if gameType === 'slots'}
       <SlotsTable
         tableId={tableId!}
-        userId={userStore.id ?? null}
+        userId={isSeated ? userStore.id ?? null : null}
         chips={userChips || userStore.chips}
         lastEvent={lastSlotEvent as import('$lib/components/games/SlotsTable.svelte').SlotEvent | null}
         onSpin={spinSlots}
+        {seatedPlayerName}
       />
     {:else}
       <!-- Poker / other turn-based games -->
