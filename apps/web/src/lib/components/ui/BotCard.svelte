@@ -9,8 +9,9 @@
     traitDaring: number; traitPatience: number; traitBluffing: number;
     backstory?: string;
     tableLabel?: string | null;
+    onRemove?: (id: string) => void;
   }
-  let { id, name, badge, mood, chips, cash, delta = 0, traitDaring, traitPatience, traitBluffing, backstory, tableLabel = null }: Props = $props();
+  let { id, name, badge, mood, chips, cash, delta = 0, traitDaring, traitPatience, traitBluffing, backstory, tableLabel = null, onRemove }: Props = $props();
 
   const MOOD_EMOJI: Record<string, string> = {
     happy: '😄', excited: '🤩', neutral: '😐', frustrated: '😤',
@@ -37,6 +38,11 @@
     } catch { /* silent */ }
     finally { loadingInfo = false; }
   }
+
+  function handleRemove(e: MouseEvent) {
+    e.stopPropagation();
+    onRemove?.(id);
+  }
 </script>
 
 <div class="border-b border-casino-border/50 hover:bg-casino-card/40 transition-colors cursor-pointer"
@@ -61,6 +67,15 @@
       {/if}
     </div>
     <span class="text-xs text-text-dim capitalize px-1.5 py-0.5 rounded bg-casino-border/50">{badge}</span>
+    {#if onRemove}
+      <button
+        onclick={handleRemove}
+        class="text-text-dim hover:text-neon-pink transition-colors text-lg leading-none"
+        title="Remove player"
+      >
+        ×
+      </button>
+    {/if}
   </div>
 
   {#if expanded}

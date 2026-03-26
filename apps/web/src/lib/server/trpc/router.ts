@@ -127,6 +127,13 @@ export const appRouter = router({
           where: eq(botStats.botId, input.botId),
         });
       }),
+
+    removePlayer: publicProcedure
+      .input(z.object({ playerId: z.string() }))
+      .mutation(async ({ input }) => {
+        await casino.removePlayer(input.playerId);
+        return { ok: true };
+      }),
   },
 });
 

@@ -2,9 +2,20 @@
   import { casinoStore } from '$lib/stores/casino.svelte.js';
   import { userStore } from '$lib/stores/user.svelte.js';
   import BotCard from '$lib/components/ui/BotCard.svelte';
+  import { trpc } from '$lib/trpc.js';
 
   function fmtCash(n: number): string {
     return '$' + n.toLocaleString();
+  }
+
+  async function removePlayer(id: string) {
+    if (!confirm('Remove this player permanently?')) return;
+    try {
+      await trpc.casino.removePlayer.mutate({ playerId: id });
+      await casinoStore.loadPlayers();
+    } catch (err) {
+      console.error('Failed to remove player:', err);
+    }
   }
 </script>
 
@@ -41,16 +52,32 @@
           traitBluffing={profile?.traitBluffing ?? 0.5}
           backstory={profile?.backstory}
           tableLabel={tableInfo ? `${tableInfo.gameType} · ${tableInfo.label}` : null}
+          onRemove={removePlayer}
         />
       {:else}
         <!-- Human player -->
-        <div class="px-3 py-2.5 border-b border-casino-border/50">
-          <div class="flex items-center gap-2">
+        <div class="px-3 py-2.5 border-b border-casino-border/50 {player.id === userStore.id ? 'border-l-2 border-l-neon-blue' : ''}">
+          <div
+            class="flex items-center gap-2 cursor-pointer hover:bg-casino-card/40 transition-colors rounded -mx-3 -my-2.5 px-3 py-2.5"
+            onclick={() => userStore.switchTo(player)}
+            role="button"
+            tabindex="0"
+          >
             <div class="w-6 h-6 rounded-full bg-neon-blue/20 border border-neon-blue flex items-center justify-center text-xs font-bold text-neon-blue">
               {player.name[0]}
             </div>
             <span class="text-sm font-medium text-text-primary">{player.name}</span>
+            {#if player.id === userStore.id}
+              <span class="text-xs bg-neon-blue/30 text-neon-blue px-1.5 py-0.5 rounded">You</span>
+            {/if}
             <span class="text-xs text-neon-blue ml-auto">human</span>
+            <button
+              onclick={(e) => { e.stopPropagation(); removePlayer(player.id); }}
+              class="text-text-dim hover:text-neon-pink transition-colors text-lg leading-none ml-1"
+              title="Remove player"
+            >
+              ×
+            </button>
           </div>
           <div class="text-xs mt-0.5 ml-8 flex items-center gap-2">
             <span class="text-text-secondary">{fmtCash(player.cash + player.chips)}</span>
