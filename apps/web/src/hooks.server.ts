@@ -150,25 +150,62 @@ await (async () => {
     }
   }
 
-  // Poker needs minPlayers to start. If a table has 1 bot but needs 2,
-  // it can't start. Try to pair up lone poker bots by moving from overfull slots.
-  for (const slot of slots) {
-    if (slot.gameType !== 'poker' || slot.seated === 0 || slot.seated >= slot.minPlayers) continue;
-    // This poker table needs more players — pull from a slots table if possible.
-    const donor = slots.find((s) => s.gameType === 'slots' && s.seated > 0);
-    if (!donor) break;
-    // Find the bot at the donor table
-    const donorTable = await db.query.tables.findFirst({ where: eq(tables.id, donor.tableId) });
-    if (!donorTable) continue;
-    const donorSeats: string[] = JSON.parse(donorTable.seatPlayerIds ?? '[]');
-    const moveBotId = donorSeats.find((id) => botIdSet.has(id));
-    if (!moveBotId) continue;
+  // Bots waiting at tables that can't start (not enough players) will
+  // get impatient and leave to find a better table — like real life.
+  const PATIENCE_MS = 15_000; // wait 15s before giving up
+  setTimeout(async () => {
+    for (const slot of slots) {
+      if (slot.gameType !== 'poker' || slot.seated === 0 || slot.seated >= slot.minPlayers) continue;
 
-    await casino.leaveTable(donor.tableId, moveBotId);
-    donor.seated--;
-    const result = await casino.joinTable(slot.tableId, moveBotId);
-    if (result.ok) slot.seated++;
-  }
+      // This table can't start — bots here should leave and try elsewhere.
+      const tableRow = await db.query.tables.findFirst({ where: eq(tables.id, slot.tableId) });
+      if (!tableRow || tableRow.status === 'active') continue;
+
+      const seatIds: string[] = JSON.parse(tableRow.seatPlayerIds ?? '[]');
+      for (const botId of seatIds) {
+        if (!botIdSet.has(botId)) continue;
+        await casino.leaveTable(slot.tableId, botId);
+        slot.seated--;
+
+        // Pick a new table — prefer ones that have room and can actually start.
+        const bot = botPrefs.find((b) => b.id === botId);
+        if (!bot) continue;
+
+        // Re-read current seat counts.
+        const freshTables = await db
+          .select({ table: tables, room: rooms })
+          .from(tables)
+          .innerJoin(rooms, eq(tables.roomId, rooms.id));
+
+        const options = freshTables
+          .filter(({ room }) => supportedTypes.has(room.gameType))
+          .filter(({ table: t }) => {
+            const seats: string[] = JSON.parse(t.seatPlayerIds ?? '[]');
+            return seats.length < t.maxSeats && !seats.includes(botId);
+          })
+          .map(({ table: t, room }) => ({
+            tableId: t.id,
+            gameType: room.gameType,
+            maxSeats: t.maxSeats,
+            minPlayers: t.minPlayers,
+            currentSeats: JSON.parse(t.seatPlayerIds ?? '[]').length as number,
+          }))
+          // Prefer tables that are close to starting (almost have minPlayers).
+          .sort((a, b) => {
+            const aGap = a.minPlayers - a.currentSeats;
+            const bGap = b.minPlayers - b.currentSeats;
+            // Tables needing just 1 more player are most attractive.
+            if (aGap !== bGap) return aGap - bGap;
+            return scoreTable(bot, { ...a, seated: a.currentSeats }) -
+                   scoreTable(bot, { ...b, seated: b.currentSeats });
+          });
+
+        if (options.length > 0) {
+          await casino.joinTable(options[0]!.tableId, botId).catch(console.error);
+        }
+      }
+    }
+  }, PATIENCE_MS);
 })().catch(console.error);
 
 export const handle: Handle = ({ event, resolve }) => resolve(event);
