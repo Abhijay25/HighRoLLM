@@ -19,7 +19,32 @@ class Casino {
 
     const seats: string[] = JSON.parse(table.seatPlayerIds ?? '[]');
     if (seats.includes(playerId)) return { ok: true };
-    if (seats.length >= table.maxSeats) return { ok: false, error: 'Table is full' };
+
+    const gameType = await getRoomGameType(table.roomId);
+
+    if (gameType === 'poker' && !scheduler.isBetweenRounds(tableId)) {
+      return { ok: false, error: 'Wait for the current hand to finish' };
+    }
+
+    if (seats.length >= table.maxSeats) {
+      // For slots, evict a bot to make room for a human
+      const playerRow = await db.query.players.findFirst({ where: eq(players.id, playerId) });
+      if (gameType === 'slots' && playerRow && !playerRow.isBot) {
+        const botSeatId = seats.find((id) => id !== playerId);
+        if (botSeatId) {
+          const botRow = await db.query.players.findFirst({ where: eq(players.id, botSeatId) });
+          if (botRow?.isBot) {
+            await this.leaveTable(tableId, botSeatId);
+            // Re-read seats after eviction
+            const refreshed = await db.query.tables.findFirst({ where: eq(tables.id, tableId) });
+            const refreshedSeats: string[] = JSON.parse(refreshed?.seatPlayerIds ?? '[]');
+            seats.length = 0;
+            seats.push(...refreshedSeats);
+          }
+        }
+      }
+      if (seats.length >= table.maxSeats) return { ok: false, error: 'Table is full' };
+    }
 
     seats.push(playerId);
     await db.update(tables).set({ seatPlayerIds: JSON.stringify(seats) }).where(eq(tables.id, tableId));
@@ -29,8 +54,6 @@ class Casino {
     if (player?.isBot) botManager.register(tableId, playerId, seatIndex);
 
     sseEmitter.emit(tableId, { type: 'player-joined', playerId, seatIndex });
-
-    const gameType = await getRoomGameType(table.roomId);
 
     if (gameType === 'slots') {
       // Slots starts for any single player

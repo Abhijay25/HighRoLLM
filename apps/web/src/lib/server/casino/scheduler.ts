@@ -12,6 +12,8 @@ import { eq } from 'drizzle-orm';
 const BOT_THINK_MS = 1500; // delay between bot actions (configurable)
 const USER_TIMEOUT_MS = 30_000; // 30s to act before auto-fold
 
+const COUNTDOWN_MS = 5000; // 5s countdown before game starts
+
 export interface TableSession {
   tableId: string;
   state: PokerState;
@@ -20,6 +22,8 @@ export interface TableSession {
   userPlayerId: string | null;
   userActionResolver: ((action: PokerAction) => void) | null;
   running: boolean;
+  betweenRounds: boolean;
+  startedAt: number; // Date.now() when the game loop began
 }
 
 class Scheduler {
@@ -57,6 +61,8 @@ class Scheduler {
       userPlayerId: seated.find((p) => !p.isBot)?.id ?? null,
       userActionResolver: null,
       running: true,
+      betweenRounds: true,
+      startedAt: 0,
     };
 
     this.sessions.set(tableId, session);
@@ -64,7 +70,14 @@ class Scheduler {
     // Update table status in DB
     await db.update(tables).set({ status: 'active' }).where(eq(tables.id, tableId));
 
-    this.emit(session, { type: 'game-start', tableId, phase: state.phase });
+    // Countdown before starting
+    const startsAt = Date.now() + COUNTDOWN_MS;
+    this.emit(session, { type: 'game-countdown', tableId, startsAt, countdownMs: COUNTDOWN_MS });
+    await sleep(COUNTDOWN_MS);
+    if (!session.running) return; // stopped during countdown
+
+    session.startedAt = Date.now();
+    this.emit(session, { type: 'game-start', tableId, phase: state.phase, startedAt: session.startedAt });
     this.logEvent(tableId, 'game-start', null, { seed, playerCount: seated.length });
 
     // Run the loop asynchronously
@@ -89,6 +102,11 @@ class Scheduler {
     return this.sessions.get(tableId);
   }
 
+  isBetweenRounds(tableId: string): boolean {
+    const session = this.sessions.get(tableId);
+    return !session || session.betweenRounds;
+  }
+
   /** Called by tRPC when the human player submits an action. */
   submitUserAction(tableId: string, action: PokerAction): void {
     const session = this.sessions.get(tableId);
@@ -106,10 +124,12 @@ class Scheduler {
       // Check if round is over
       if (engine.isRoundComplete(session.state)) {
         await this.resolveRound(session);
+        session.betweenRounds = true;
         if (!session.running) break;
         // Start next round after a brief pause
         await sleep(2000);
         await this.startNextRound(session);
+        session.betweenRounds = false;
         continue;
       }
 
