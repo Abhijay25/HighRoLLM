@@ -31,12 +31,16 @@ try {
 await db.insert(rooms).values([
   { id: 'room-poker', name: 'Poker Room', gameType: 'poker', minBet: 25, maxBet: 500 },
   { id: 'room-blackjack', name: 'Blackjack Lounge', gameType: 'blackjack', minBet: 10, maxBet: 200 },
+  { id: 'room-slots', name: 'Slots Floor', gameType: 'slots', minBet: 25, maxBet: 100 },
 ]).onConflictDoNothing();
 
 await db.insert(tables).values([
   { id: 'table-poker-1', roomId: 'room-poker', label: 'Table 1', maxSeats: 6, minPlayers: 2, status: 'waiting' },
   { id: 'table-poker-2', roomId: 'room-poker', label: 'Table 2', maxSeats: 6, minPlayers: 2, status: 'waiting' },
   { id: 'table-bj-1', roomId: 'room-blackjack', label: 'Table 1', maxSeats: 5, minPlayers: 1, status: 'waiting' },
+  { id: 'table-slots-1', roomId: 'room-slots', label: 'Machine 1', maxSeats: 1, minPlayers: 1, status: 'waiting' },
+  { id: 'table-slots-2', roomId: 'room-slots', label: 'Machine 2', maxSeats: 1, minPlayers: 1, status: 'waiting' },
+  { id: 'table-slots-3', roomId: 'room-slots', label: 'Machine 3', maxSeats: 1, minPlayers: 1, status: 'waiting' },
 ]).onConflictDoNothing();
 
 // ── Bot Personalities ────────────────────────────────────────────────────────
@@ -103,5 +107,5 @@ await db.insert(settings).values([
   { key: 'maxBotsPerTable', value: '4' },
 ]).onConflictDoNothing();
 
-console.log('✅ Seeded: 2 rooms, 3 tables, 4 bots, default settings');
+console.log('✅ Seeded: 3 rooms, 6 tables (poker×2, blackjack×1, slots×3), 4 bots, default settings');
 sqlite.close();

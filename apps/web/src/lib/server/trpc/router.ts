@@ -65,6 +65,20 @@ export const appRouter = router({
       .input(z.object({ playerId: z.string(), amount: z.number().positive() }))
       .mutation(({ input }) => casino.chipsToCash(input.playerId, input.amount)),
 
+    spinSlots: publicProcedure
+      .input(z.object({ tableId: z.string(), playerId: z.string(), bet: z.number().positive() }))
+      .mutation(({ input }) => casino.spinSlots(input.tableId, input.playerId, input.bet)),
+
+    getTable: publicProcedure
+      .input(z.object({ tableId: z.string() }))
+      .query(async ({ input }) => {
+        const { tables, rooms } = await import('../../../../drizzle/schema.js');
+        const table = await db.query.tables.findFirst({ where: eq(tables.id, input.tableId) });
+        if (!table) return null;
+        const room = await db.query.rooms.findFirst({ where: eq(rooms.id, table.roomId) });
+        return { ...table, gameType: room?.gameType ?? 'poker' };
+      }),
+
     createPlayer: publicProcedure
       .input(z.object({ id: z.string(), name: z.string().min(1).max(40), isBot: z.boolean().default(false) }))
       .mutation(async ({ input }) => {
