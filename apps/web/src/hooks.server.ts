@@ -29,40 +29,44 @@ interface BotPrefs {
 
 /**
  * Score how much a bot wants to sit at a given table.
- * Higher = stronger preference. Personality-driven + past performance.
+ * Both game types are normalized to a 0–5 range so personality decides,
+ * not formula bias. Each trait is scored as an affinity (positive) or
+ * aversion (negative) so bots genuinely diverge.
  */
 function scoreTable(bot: BotPrefs, slot: TableSlot): number {
   let score = 0;
 
   switch (slot.gameType) {
     case 'poker':
-      // Strategic players: bluffing, patience, daring all matter
-      score += bot.traitBluffing * 3;
-      score += bot.traitPatience * 2;
-      score += bot.traitDaring * 1.5;
-      // Social bots prefer multiplayer
+      // Poker rewards: bluffing, patience, social (multiplayer)
+      // Poker penalizes: superstitious (irrational), impatience
+      score += bot.traitBluffing * 2;
+      score += bot.traitPatience * 1.5;
       score += bot.traitSociable * 1;
+      score -= bot.traitSuperstitious * 1;
+      score -= (1 - bot.traitPatience) * 0.5;
       break;
     case 'slots':
-      // Superstitious, impatient, risk-loving bots prefer slots
-      score += bot.traitSuperstitious * 3;
-      score += (1 - bot.traitPatience) * 2; // impatient → slots
+      // Slots rewards: superstitious, impatient, daring (risk-loving)
+      // Slots penalizes: sociable (alone), patient (bored by instant games)
+      score += bot.traitSuperstitious * 2;
+      score += (1 - bot.traitPatience) * 1.5;
       score += bot.traitDaring * 1;
-      // Less social bots are fine playing alone
-      score += (1 - bot.traitSociable) * 0.5;
+      score -= bot.traitSociable * 1;
+      score -= bot.traitPatience * 0.5;
       break;
     default:
-      score = 1; // neutral for unknown game types
+      score = 0;
   }
 
   // Bonus for game types where this bot has won before
   const wr = bot.winRates.get(slot.gameType);
   if (wr !== undefined) {
-    score += wr * 2; // up to +2 for 100% win rate
+    score += wr * 2;
   }
 
-  // Small random factor so assignments aren't identical every restart
-  score += Math.random() * 0.5;
+  // Random factor so assignments aren't identical every restart
+  score += Math.random() * 1.5;
 
   return score;
 }

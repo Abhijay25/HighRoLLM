@@ -23,7 +23,8 @@ export interface TableSession {
   userActionResolver: ((action: PokerAction) => void) | null;
   running: boolean;
   betweenRounds: boolean;
-  startedAt: number; // Date.now() when the game loop began
+  startedAt: number;        // Date.now() when the game loop began
+  countdownEndsAt: number;  // Date.now() + COUNTDOWN_MS during countdown, 0 otherwise
 }
 
 class Scheduler {
@@ -63,6 +64,7 @@ class Scheduler {
       running: true,
       betweenRounds: true,
       startedAt: 0,
+      countdownEndsAt: 0,
     };
 
     this.sessions.set(tableId, session);
@@ -71,11 +73,12 @@ class Scheduler {
     await db.update(tables).set({ status: 'active' }).where(eq(tables.id, tableId));
 
     // Countdown before starting
-    const startsAt = Date.now() + COUNTDOWN_MS;
-    this.emit(session, { type: 'game-countdown', tableId, startsAt, countdownMs: COUNTDOWN_MS });
+    session.countdownEndsAt = Date.now() + COUNTDOWN_MS;
+    this.emit(session, { type: 'game-countdown', tableId, startsAt: session.countdownEndsAt, countdownMs: COUNTDOWN_MS });
     await sleep(COUNTDOWN_MS);
     if (!session.running) return; // stopped during countdown
 
+    session.countdownEndsAt = 0;
     session.startedAt = Date.now();
     this.emit(session, { type: 'game-start', tableId, phase: state.phase, startedAt: session.startedAt });
     this.logEvent(tableId, 'game-start', null, { seed, playerCount: seated.length });

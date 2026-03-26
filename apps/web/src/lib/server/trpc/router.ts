@@ -90,6 +90,7 @@ export const appRouter = router({
           spectatorView: session.engine.getSpectatorView(session.state),
           betweenRounds: session.betweenRounds,
           startedAt: session.startedAt,
+          countdownEndsAt: session.countdownEndsAt,
         };
       }),
 

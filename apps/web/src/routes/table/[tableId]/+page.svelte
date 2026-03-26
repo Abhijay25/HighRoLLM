@@ -66,7 +66,13 @@
       if (gs) {
         gameState = gs.spectatorView as Record<string, unknown>;
         canJoin = gs.betweenRounds;
-        if (gs.startedAt) { gameStartedAt = gs.startedAt; startTimerTick(); }
+        if (gs.countdownEndsAt && gs.countdownEndsAt > Date.now()) {
+          countdownTarget = gs.countdownEndsAt;
+          startTimerTick();
+        } else if (gs.startedAt) {
+          gameStartedAt = gs.startedAt;
+          startTimerTick();
+        }
       }
     }
     // Check if user is already seated
