@@ -42,7 +42,7 @@ class SlotsScheduler {
 
     for (const p of seated) {
       const engine = new SlotsEngine();
-      const state = engine.initialize([{ id: p.id, name: p.name, chips: p.chips || p.cash, isBot: p.isBot }], Date.now());
+      const state = engine.initialize([{ id: p.id, name: p.name, chips: p.chips, isBot: p.isBot }], Date.now());
       session.engines.set(p.id, { engine, state });
 
       if (p.isBot) {

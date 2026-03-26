@@ -47,7 +47,7 @@ class Scheduler {
     const enginePlayers = seated.map((p, i) => ({
       id: p.id,
       name: p.name,
-      chips: p.chips > 0 ? p.chips : p.cash,
+      chips: p.chips,
       isBot: p.isBot,
     }));
 

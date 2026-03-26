@@ -3,7 +3,7 @@ import { sseEmitter } from './sse-emitter.js';
 import { scheduler } from './scheduler.js';
 import { slotsScheduler } from './slots-scheduler.js';
 import { db } from '../db.js';
-import { tables, players, rooms } from '../../../../drizzle/schema.js';
+import { tables, players, rooms, botMemories, botStats, botProfiles } from '../../../../drizzle/schema.js';
 import { eq } from 'drizzle-orm';
 import { botManager } from '../bot/bot-manager.js';
 
@@ -33,6 +33,14 @@ class Casino {
 
     if (gameType === 'poker' && !scheduler.isBetweenRounds(tableId)) {
       return { ok: false, error: 'Wait for the current hand to finish' };
+    }
+
+    const playerRow = await db.query.players.findFirst({ where: eq(players.id, playerId) });
+    if (!playerRow?.isBot && playerRow && playerRow.chips <= 0) {
+      return { ok: false, error: 'You need chips to play. Visit the House to exchange cash.' };
+    }
+    if (playerRow?.isBot && playerRow.chips === 0 && playerRow.cash > 0) {
+      await this.cashToChips(playerId, playerRow.cash);
     }
 
     if (seats.length >= table.maxSeats) {
@@ -125,6 +133,25 @@ class Casino {
     if (!player) return { ok: false, error: 'Player not found' };
     if (player.chips < amount) return { ok: false, error: 'Insufficient chips' };
     await db.update(players).set({ chips: player.chips - amount, cash: player.cash + amount }).where(eq(players.id, playerId));
+    return { ok: true };
+  }
+
+  async removePlayer(playerId: string): Promise<{ ok: boolean; error?: string }> {
+    const player = await db.query.players.findFirst({ where: eq(players.id, playerId) });
+    if (!player) return { ok: false, error: 'Player not found' };
+
+    // Remove from table if seated
+    const tableId = this.seatedAt.get(playerId);
+    if (tableId) {
+      await this.leaveTable(tableId, playerId);
+    }
+
+    // Delete related records in order (respecting FK constraints)
+    await db.delete(botMemories).where(eq(botMemories.botId, playerId));
+    await db.delete(botStats).where(eq(botStats.botId, playerId));
+    await db.delete(botProfiles).where(eq(botProfiles.id, playerId));
+    await db.delete(players).where(eq(players.id, playerId));
+
     return { ok: true };
   }
 }
