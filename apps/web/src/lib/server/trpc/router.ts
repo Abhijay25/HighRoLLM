@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { router, publicProcedure } from './init.js';
 import { db } from '../db.js';
 import { settings } from '../../../../drizzle/schema.js';
-import { eq } from 'drizzle-orm';
+import { eq, desc } from 'drizzle-orm';
 import { casino } from '../casino/casino.js';
+import { scheduler } from '../casino/scheduler.js';
 
 const pokerActionSchema = z.object({
   type: z.enum(['fold', 'check', 'call', 'raise', 'all-in']),
@@ -79,6 +80,19 @@ export const appRouter = router({
         return { ...table, gameType: room?.gameType ?? 'poker' };
       }),
 
+    getGameState: publicProcedure
+      .input(z.object({ tableId: z.string() }))
+      .query(({ input }) => {
+        const session = scheduler.getSession(input.tableId);
+        if (!session) return null;
+        return {
+          phase: session.state.phase,
+          spectatorView: session.engine.getSpectatorView(session.state),
+          betweenRounds: session.betweenRounds,
+          startedAt: session.startedAt,
+        };
+      }),
+
     createPlayer: publicProcedure
       .input(z.object({ id: z.string(), name: z.string().min(1).max(40), isBot: z.boolean().default(false) }))
       .mutation(async ({ input }) => {
@@ -91,6 +105,26 @@ export const appRouter = router({
           chips: 0,
         }).onConflictDoNothing();
         return { ok: true };
+      }),
+
+    botMemories: publicProcedure
+      .input(z.object({ botId: z.string(), limit: z.number().min(1).max(50).default(10) }))
+      .query(async ({ input }) => {
+        const { botMemories } = await import('../../../../drizzle/schema.js');
+        return db.query.botMemories.findMany({
+          where: eq(botMemories.botId, input.botId),
+          orderBy: [desc(botMemories.id)],
+          limit: input.limit,
+        });
+      }),
+
+    botStatsQuery: publicProcedure
+      .input(z.object({ botId: z.string() }))
+      .query(async ({ input }) => {
+        const { botStats } = await import('../../../../drizzle/schema.js');
+        return db.query.botStats.findMany({
+          where: eq(botStats.botId, input.botId),
+        });
       }),
   },
 });
