@@ -25,6 +25,7 @@
   <div class="flex-1 overflow-y-auto">
     {#each casinoStore.players as player (player.id)}
       {@const tableInfo = casinoStore.getPlayerTable(player.id)}
+      {@const delta = casinoStore.balanceDeltas.get(player.id) ?? 0}
       {#if player.isBot}
         {@const profile = casinoStore.getBotProfile(player.id)}
         <BotCard
@@ -34,6 +35,7 @@
           mood={profile?.mood ?? 'neutral'}
           chips={player.chips}
           cash={player.cash}
+          {delta}
           traitDaring={profile?.traitDaring ?? 0.5}
           traitPatience={profile?.traitPatience ?? 0.5}
           traitBluffing={profile?.traitBluffing ?? 0.5}
@@ -50,7 +52,14 @@
             <span class="text-sm font-medium text-text-primary">{player.name}</span>
             <span class="text-xs text-neon-blue ml-auto">human</span>
           </div>
-          <div class="text-xs text-text-secondary mt-0.5 ml-8">{fmtCash(player.cash + player.chips)}</div>
+          <div class="text-xs mt-0.5 ml-8 flex items-center gap-2">
+            <span class="text-text-secondary">{fmtCash(player.cash + player.chips)}</span>
+            {#if delta !== 0}
+              <span class="font-medium {delta > 0 ? 'text-neon-green' : 'text-neon-pink'}">
+                {delta > 0 ? '+' : ''}{fmtCash(delta)}
+              </span>
+            {/if}
+          </div>
           {#if tableInfo}
             <div class="text-xs text-text-dim mt-0.5 ml-8 capitalize">{tableInfo.gameType} · {tableInfo.label}</div>
           {/if}

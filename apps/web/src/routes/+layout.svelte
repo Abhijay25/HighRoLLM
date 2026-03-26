@@ -10,6 +10,8 @@
 
   onMount(() => {
     casinoStore.loadAll();
+    casinoStore.startPolling(5000);
+    return () => casinoStore.stopPolling();
   });
 </script>
 

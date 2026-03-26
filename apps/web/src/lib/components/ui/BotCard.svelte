@@ -5,12 +5,12 @@
 
   interface Props {
     id: string; name: string; badge: string; mood: string;
-    chips: number; cash: number;
+    chips: number; cash: number; delta?: number;
     traitDaring: number; traitPatience: number; traitBluffing: number;
     backstory?: string;
     tableLabel?: string | null;
   }
-  let { id, name, badge, mood, chips, cash, traitDaring, traitPatience, traitBluffing, backstory, tableLabel = null }: Props = $props();
+  let { id, name, badge, mood, chips, cash, delta = 0, traitDaring, traitPatience, traitBluffing, backstory, tableLabel = null }: Props = $props();
 
   const MOOD_EMOJI: Record<string, string> = {
     happy: '😄', excited: '🤩', neutral: '😐', frustrated: '😤',
@@ -48,7 +48,14 @@
         <span class="text-sm font-medium text-text-primary truncate">{name}</span>
         <span class="text-xs text-text-dim">{MOOD_EMOJI[mood] ?? '😐'}</span>
       </div>
-      <div class="text-xs text-text-secondary">${total.toLocaleString()}</div>
+      <div class="text-xs flex items-center gap-1.5">
+        <span class="text-text-secondary">${total.toLocaleString()}</span>
+        {#if delta !== 0}
+          <span class="font-medium {delta > 0 ? 'text-neon-green' : 'text-neon-pink'}">
+            {delta > 0 ? '+' : ''}${Math.abs(delta).toLocaleString()}
+          </span>
+        {/if}
+      </div>
       {#if tableLabel}
         <div class="text-xs text-text-dim capitalize">{tableLabel}</div>
       {/if}
