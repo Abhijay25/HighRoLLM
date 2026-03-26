@@ -47,8 +47,13 @@ await (async () => {
     return null;
   };
 
-  // Poker tables first (higher priority, need minPlayers each).
-  for (const { table } of pokerTables) {
+  // Spread bots across game types: fill one poker table, then slots, then more poker.
+  const pending = [...pokerTables];
+  const filledPoker = new Set<string>();
+
+  // Phase 1: one poker table gets minPlayers bots.
+  if (pending.length > 0) {
+    const { table } = pending.shift()!;
     let seated = 0;
     while (seated < table.minPlayers) {
       const botId = availableBot();
@@ -57,14 +62,28 @@ await (async () => {
       const result = await casino.joinTable(table.id, botId);
       if (result.ok) seated++;
     }
+    filledPoker.add(table.id);
   }
 
-  // Remaining bots go to slots machines (one per machine).
+  // Phase 2: remaining bots go to slots machines (one per machine).
   for (const { table } of slotsTables) {
     const botId = availableBot();
     if (!botId) break;
     assignedGlobal.add(botId);
     await casino.joinTable(table.id, botId).catch(console.error);
+  }
+
+  // Phase 3: any leftover bots fill remaining poker tables.
+  for (const { table } of pending) {
+    if (filledPoker.has(table.id)) continue;
+    let seated = 0;
+    while (seated < table.minPlayers) {
+      const botId = availableBot();
+      if (!botId) break;
+      assignedGlobal.add(botId);
+      const result = await casino.joinTable(table.id, botId);
+      if (result.ok) seated++;
+    }
   }
 })().catch(console.error);
 
