@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* ── Neon Vegas Color Palette ─────────────────────────────────────────────── */
+@theme {
+  --color-casino-bg: #0d0d1a;
+  --color-casino-surface: #13132b;
+  --color-casino-card: #1a1a35;
+  --color-casino-border: #2a2a50;
+
+  --color-neon-pink: #ff2d78;
+  --color-neon-blue: #00d4ff;
+  --color-neon-green: #39ff14;
+  --color-neon-yellow: #ffe600;
+  --color-neon-purple: #bf5af2;
+
+  --color-felt-green: #1a4a2e;
+  --color-felt-dark: #122e1e;
+
+  --color-text-primary: #e8e8f0;
+  --color-text-secondary: #8888aa;
+  --color-text-dim: #44445a;
+}
+
+/* ── Base ─────────────────────────────────────────────────────────────────── */
+html, body {
+  @apply bg-casino-bg text-text-primary h-full overflow-hidden;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+* {
+  @apply border-casino-border;
+}
+
+/* ── Glow utilities ───────────────────────────────────────────────────────── */
+.glow-pink {
+  text-shadow: 0 0 8px theme(--color-neon-pink), 0 0 24px theme(--color-neon-pink);
+}
+.glow-blue {
+  text-shadow: 0 0 8px theme(--color-neon-blue), 0 0 24px theme(--color-neon-blue);
+}
+.glow-green {
+  text-shadow: 0 0 8px theme(--color-neon-green), 0 0 24px theme(--color-neon-green);
+}
+.glow-yellow {
+  text-shadow: 0 0 8px theme(--color-neon-yellow), 0 0 24px theme(--color-neon-yellow);
+}
+
+.glow-border-pink {
+  box-shadow: 0 0 8px theme(--color-neon-pink), inset 0 0 8px rgba(255,45,120,0.1);
+}
+.glow-border-blue {
+  box-shadow: 0 0 8px theme(--color-neon-blue), inset 0 0 8px rgba(0,212,255,0.1);
+}
+.glow-border-green {
+  box-shadow: 0 0 8px theme(--color-neon-green), inset 0 0 8px rgba(57,255,20,0.1);
+}
+
+/* ── Scrollbar ────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-casino-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-casino-border);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neon-blue);
+}
