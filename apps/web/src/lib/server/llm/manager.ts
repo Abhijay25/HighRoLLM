@@ -2,6 +2,7 @@ import { detectProvider, DEFAULT_MODELS, type LLMProvider, type ProviderName } f
 import { GroqProvider } from './groq.js';
 import { OllamaProvider } from './ollama.js';
 import { OpenAICompatProvider } from './openai-compat.js';
+import { env } from '$env/dynamic/private';
 
 /** Concurrency cap to avoid rate-limit 429s. */
 const MAX_CONCURRENT = 3;
@@ -11,45 +12,45 @@ class LLMManager {
   private queue: Array<() => Promise<void>> = [];
   private active = 0;
 
-  /** Lazy-init: env vars may not be loaded at module-load time (Vite/SvelteKit). */
+  /** Lazy-init: uses SvelteKit $env which is guaranteed loaded. */
   private get provider(): LLMProvider {
     if (!this._provider) this._provider = this.build();
     return this._provider;
   }
 
   private build(): LLMProvider {
-    const name = (process.env.LLM_PROVIDER as ProviderName | undefined) ?? detectProvider();
-    const model = process.env.LLM_MODEL ?? DEFAULT_MODELS[name];
+    const name = (env.LLM_PROVIDER as ProviderName | undefined) ?? detectProvider(env);
+    const model = env.LLM_MODEL ?? DEFAULT_MODELS[name];
+
+    console.log(`[LLM] Initializing provider: ${name}, model: ${model}`);
 
     switch (name) {
       case 'groq':
-        return new GroqProvider(process.env.GROQ_API_KEY!, model);
+        return new GroqProvider(env.GROQ_API_KEY!, model);
       case 'openrouter':
         return new OpenAICompatProvider(
           'openrouter',
           'https://openrouter.ai/api/v1',
-          process.env.OPENROUTER_API_KEY!,
+          env.OPENROUTER_API_KEY!,
           model,
         );
       case 'anthropic':
-        // Use OpenAI-compatible messages endpoint via OpenRouter proxy
-        // Full Anthropic SDK adapter can be added in Phase 5
         return new OpenAICompatProvider(
           'anthropic',
           'https://openrouter.ai/api/v1',
-          process.env.OPENROUTER_API_KEY ?? process.env.ANTHROPIC_API_KEY!,
+          env.OPENROUTER_API_KEY ?? env.ANTHROPIC_API_KEY!,
           model,
         );
       case 'openai':
         return new OpenAICompatProvider(
           'openai',
           'https://api.openai.com/v1',
-          process.env.OPENAI_API_KEY!,
+          env.OPENAI_API_KEY!,
           model,
         );
       case 'ollama':
       default:
-        return new OllamaProvider(model, process.env.OLLAMA_BASE_URL);
+        return new OllamaProvider(model, env.OLLAMA_BASE_URL);
     }
   }
 

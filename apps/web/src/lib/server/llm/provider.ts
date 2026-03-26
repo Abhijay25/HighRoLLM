@@ -16,11 +16,12 @@ export interface LLMProvider {
 export type ProviderName = 'groq' | 'openrouter' | 'anthropic' | 'openai' | 'ollama';
 
 /** Auto-detects available providers from env vars, returns first available. */
-export function detectProvider(): ProviderName {
-  if (process.env.GROQ_API_KEY) return 'groq';
-  if (process.env.OPENROUTER_API_KEY) return 'openrouter';
-  if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
-  if (process.env.OPENAI_API_KEY) return 'openai';
+export function detectProvider(env?: Record<string, string | undefined>): ProviderName {
+  const e = env ?? process.env;
+  if (e.GROQ_API_KEY) return 'groq';
+  if (e.OPENROUTER_API_KEY) return 'openrouter';
+  if (e.ANTHROPIC_API_KEY) return 'anthropic';
+  if (e.OPENAI_API_KEY) return 'openai';
   return 'ollama';
 }
 
