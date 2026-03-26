@@ -156,7 +156,10 @@ export class PokerEngine
   }
 
   isRoundComplete(state: PokerState): boolean {
-    return state.phase === 'complete';
+    if (state.phase === 'complete' || state.phase === 'showdown') return true;
+    // All but one folded
+    const active = state.players.filter((p) => !p.folded);
+    return active.length <= 1;
   }
 
   resolveRound(state: PokerState): PokerResult {

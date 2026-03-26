@@ -23,6 +23,7 @@ export interface TableSession {
   userActionResolver: ((action: PokerAction) => void) | null;
   running: boolean;
   betweenRounds: boolean;
+  actedThisStreet: boolean; // true once at least one player has acted since the last street deal
   startedAt: number;        // Date.now() when the game loop began
   countdownEndsAt: number;  // Date.now() + COUNTDOWN_MS during countdown, 0 otherwise
 }
@@ -63,6 +64,7 @@ class Scheduler {
       userActionResolver: null,
       running: true,
       betweenRounds: true,
+      actedThisStreet: true, // preflop has blinds posted, so treat as "acted"
       startedAt: 0,
       countdownEndsAt: 0,
     };
@@ -137,8 +139,10 @@ class Scheduler {
       }
 
       // Check if betting round is complete (all non-folded players have acted equally)
-      if (isBettingRoundComplete(session.state)) {
+      // Skip check if no one has acted yet this street (bets just got reset to 0)
+      if (session.actedThisStreet && isBettingRoundComplete(session.state)) {
         session.state = engine.dealNextStreet(session.state);
+        session.actedThisStreet = false; // reset — need at least one action before next street
         this.emit(session, {
           type: 'street',
           phase: session.state.phase,
@@ -178,6 +182,7 @@ class Scheduler {
         }
 
         session.state = engine.applyAction(session.state, currentPlayer.id, action);
+        session.actedThisStreet = true;
         this.emit(session, {
           type: 'action',
           playerId: currentPlayer.id,
@@ -201,6 +206,7 @@ class Scheduler {
 
         const action = await this.waitForUserAction(session);
         session.state = engine.applyAction(session.state, currentPlayer.id, action);
+        session.actedThisStreet = true;
         this.emit(session, {
           type: 'action',
           playerId: currentPlayer.id,
@@ -305,6 +311,7 @@ class Scheduler {
 
     const seed = Date.now();
     session.state = session.engine.initialize(activePlayers, seed);
+    session.actedThisStreet = true; // preflop has blinds posted
     this.emit(session, { type: 'new-round', phase: session.state.phase });
     this.logEvent(session.tableId, 'new-round', null, { seed });
   }
