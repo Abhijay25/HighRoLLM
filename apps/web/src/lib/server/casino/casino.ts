@@ -140,10 +140,19 @@ class Casino {
     const player = await db.query.players.findFirst({ where: eq(players.id, playerId) });
     if (!player) return { ok: false, error: 'Player not found' };
 
-    // Remove from table if seated
-    const tableId = this.seatedAt.get(playerId);
-    if (tableId) {
-      await this.leaveTable(tableId, playerId);
+    // Remove from table — check in-memory semaphore first, then scan DB as fallback
+    const knownTable = this.seatedAt.get(playerId);
+    if (knownTable) {
+      await this.leaveTable(knownTable, playerId);
+    } else {
+      // Fallback: scan all tables in DB for ghost seats (e.g. after server restart)
+      const allTables = await db.query.tables.findMany();
+      for (const t of allTables) {
+        const seats: string[] = JSON.parse(t.seatPlayerIds ?? '[]');
+        if (seats.includes(playerId)) {
+          await this.leaveTable(t.id, playerId);
+        }
+      }
     }
 
     // Delete related records in order (respecting FK constraints)
@@ -151,6 +160,29 @@ class Casino {
     await db.delete(botStats).where(eq(botStats.botId, playerId));
     await db.delete(botProfiles).where(eq(botProfiles.id, playerId));
     await db.delete(players).where(eq(players.id, playerId));
+
+    return { ok: true };
+  }
+
+  /** Reset all players to default cash/chips, keeping knowledge banks intact. */
+  async resetBalances(defaultCash: number): Promise<{ ok: boolean }> {
+    // Stop all active games first
+    const allTables = await db.query.tables.findMany();
+    for (const t of allTables) {
+      const seats: string[] = JSON.parse(t.seatPlayerIds ?? '[]');
+      if (seats.length > 0) {
+        await scheduler.stopTable(t.id).catch(() => {});
+        await slotsScheduler.stopTable(t.id).catch(() => {});
+        await db.update(tables).set({ seatPlayerIds: '[]', status: 'waiting' }).where(eq(tables.id, t.id));
+      }
+    }
+    this.seatedAt.clear();
+
+    // Reset all player balances
+    await db.update(players).set({ cash: defaultCash, chips: 0 });
+
+    // Clear bot stats but keep memories (knowledge banks)
+    await db.delete(botStats);
 
     return { ok: true };
   }

@@ -17,6 +17,8 @@
   let soundAmbient = $state(false);
   let saving = $state(false);
   let saved = $state(false);
+  let resetting = $state(false);
+  let resetDone = $state(false);
 
   const PROVIDERS = ['groq', 'openrouter', 'anthropic', 'openai', 'ollama'];
 
@@ -106,6 +108,34 @@
               </label>
             </div>
           </div>
+        </section>
+
+        <!-- Reset -->
+        <section>
+          <h3 class="text-xs font-semibold text-neon-pink uppercase tracking-wider mb-3">Danger Zone</h3>
+          <p class="text-xs text-text-secondary mb-3">
+            Reset all players and bots to default cash values. Bot memories and personalities are preserved.
+            All active games will be stopped and seats cleared.
+          </p>
+          <button
+            onclick={async () => {
+              resetting = true;
+              try {
+                await trpc.casino.resetBalances.mutate({ defaultCash: startingCash });
+                resetDone = true;
+                setTimeout(() => { resetDone = false; }, 2000);
+              } catch (e) {
+                console.error('Reset failed:', e);
+              } finally {
+                resetting = false;
+              }
+            }}
+            disabled={resetting}
+            class="px-4 py-2 rounded-lg text-sm font-medium bg-neon-pink/20 border border-neon-pink text-neon-pink
+                   hover:bg-neon-pink/40 transition-colors disabled:opacity-50"
+          >
+            {#if resetDone}✓ Reset Complete{:else if resetting}Resetting...{:else}Reset All Balances{/if}
+          </button>
         </section>
 
         <!-- Sound -->

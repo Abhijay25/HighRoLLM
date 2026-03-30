@@ -134,6 +134,12 @@ export const appRouter = router({
         await casino.removePlayer(input.playerId);
         return { ok: true };
       }),
+
+    resetBalances: publicProcedure
+      .input(z.object({ defaultCash: z.number().positive().default(10000) }))
+      .mutation(async ({ input }) => {
+        return casino.resetBalances(input.defaultCash);
+      }),
   },
 });
 
