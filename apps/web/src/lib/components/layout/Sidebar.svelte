@@ -175,6 +175,7 @@
         {#if expandedRooms.has(room.id)}
           <div class="ml-4 mt-0.5 space-y-0.5">
             {#each room.tables as table (table.id)}
+              {@const sidebarSeats = JSON.parse(table.seatPlayerIds ?? '[]') as string[]}
               <button
                 onclick={() => goToTable(table.id)}
                 class="w-full flex items-center gap-2 px-2 py-1 rounded text-xs transition-colors
@@ -183,7 +184,7 @@
                     : 'text-text-secondary hover:text-text-primary hover:bg-casino-card'}"
               >
                 <span class="w-1.5 h-1.5 rounded-full
-                  {table.status === 'active' ? 'bg-neon-green' : 'bg-text-dim'}"></span>
+                  {table.status === 'active' || sidebarSeats.length > 0 ? 'bg-neon-green' : 'bg-text-dim'}"></span>
                 {table.label}
               </button>
             {:else}

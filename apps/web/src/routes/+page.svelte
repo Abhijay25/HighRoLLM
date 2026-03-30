@@ -110,7 +110,7 @@
                 </span>
                 <div class="flex items-center gap-1">
                   <span class="w-1.5 h-1.5 rounded-full
-                    {table.status === 'active' ? 'bg-neon-green' : 'bg-text-dim'}"></span>
+                    {table.status === 'active' || seats.length > 0 ? 'bg-neon-green' : 'bg-text-dim'}"></span>
                   <span class="text-xs text-text-secondary">
                     {seats.length}/{table.maxSeats} seated
                   </span>

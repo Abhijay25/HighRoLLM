@@ -164,6 +164,17 @@
       case 'player-joined':
         if (event.playerId === userStore.id) isSeated = true;
         break;
+      case 'player-left':
+        if (event.playerId === userStore.id) isSeated = false;
+        // Clear stale seated player name for slots
+        if (seatedPlayerName && event.playerId !== userStore.id) {
+          const player = casinoStore.players.find((p) => p.id === event.playerId);
+          const leftName = player?.name ?? String(event.playerId);
+          if (seatedPlayerName === leftName || seatedPlayerName === String(event.playerId)) {
+            seatedPlayerName = null;
+          }
+        }
+        break;
       case 'new-round':
         chatStore.add('system', '── New hand ──');
         dealProgress = '';
